@@ -7,3 +7,4 @@
 - `practice.js` 통화 전 연습, `drills.js` 연습 문장.
 - `lib/`는 kuromoji.js 0.1.2(Apache 2.0)와 IPADIC 사전. 사용 조건은 `lib/NOTICE.md`.
 - 파일을 고치면 `index.html`, `app.js`, `prompts.js`의 `?v=` 숫자를 올려야 폰이 새 파일을 함께 받는다.
+- `kids/`는 글을 못 읽는 아이를 위한 따로 된 페이지. AI, API 키, 받아쓰기, 녹음, 통신을 쓰지 않는다. Gemini API 약관이 만 18세 미만 대상 앱을 금지하므로 여기에 Gemini를 붙이지 않는다.

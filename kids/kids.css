@@ -1,0 +1,37 @@
+:root{--coral:#fe7467;--deep:#c9432b;--ink:#1f1722;--soft:#6a5a66;--sand:#f6eeeb}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:var(--coral);color:var(--ink);font:17px/1.55 "Noto Sans KR","Noto Sans JP",sans-serif;color-scheme:light;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#parent{min-height:100dvh;background:#fff;padding:26px 20px 36px;max-width:640px;margin:0 auto}
+h1{margin:0 0 8px;font-size:28px;word-break:keep-all}h2{margin:26px 0 8px;font-size:18px}p{margin:0}.small{margin-top:10px;font-size:15px;color:var(--soft)}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pick button{min-height:54px;border-radius:27px;background:var(--sand);font-weight:700}.pick button[aria-pressed=true]{background:var(--ink);color:#fff}
+#go{display:block;width:100%;min-height:62px;margin-top:28px;border-radius:31px;background:var(--deep);color:#fff;font-size:20px;font-weight:700}
+#play{height:100dvh;display:flex;flex-direction:column;overflow:hidden;max-width:640px;margin:0 auto;position:relative}
+#bar{position:absolute;z-index:2;inset:10px 10px auto;display:flex;align-items:center;justify-content:space-between}
+#home{width:60px;height:60px;border-radius:50%;background:#fff}#home svg{width:32px;height:32px;margin:auto}
+#gear{width:48px;height:48px;color:#8c2a18}#gear svg{width:24px;height:24px;margin:auto}#gear.hold{background:#ffffff70;border-radius:50%}
+#dots{display:flex;gap:7px}#dots i{width:13px;height:13px;border-radius:50%;background:#ffffff70}#dots i.on{background:#fff}
+#face{flex:1 1 40%;min-height:150px;overflow:hidden;display:flex;justify-content:center}
+.face{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 24%;transform-origin:50% 90%;animation:sway 6s ease-in-out infinite}
+.face.nod{animation:nod .7s ease-in-out}@keyframes sway{50%{transform:scale(1.03) translate(3px,2px)}}@keyframes nod{45%{transform:translateY(8px)}}
+#board{flex:0 0 auto;min-height:292px;background:#fff;border-radius:34px 34px 0 0;padding:20px 18px 6px;display:grid;place-items:center}
+#wake{width:150px;height:150px;border-radius:50%;background:var(--deep);color:#fff;animation:beat 1.6s ease-in-out infinite}#wake svg{width:86px;height:86px;margin:auto;fill:currentColor}
+@keyframes beat{50%{transform:scale(1.07)}}
+#tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;width:100%}
+#tiles button{aspect-ratio:1/1.25;border-radius:24px;background:var(--sand);font-size:44px;line-height:1.1}
+#card{text-align:center}#pic{font-size:128px;line-height:1.15;animation:pop .35s ease-out}#pic.many{font-size:56px;max-width:220px;margin:auto}
+#word{margin-top:4px;color:var(--soft);font-size:20px}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+#choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:14px;width:100%}
+#choices button{height:190px;border-radius:28px;background:var(--sand);font-size:76px;line-height:1.15;overflow:hidden}#choices button.many{font-size:32px}
+#choices button.glow{box-shadow:inset 0 0 0 7px #2c9b62;animation:beat .6s 2}#choices button.dim{opacity:.35}
+#turn{flex:none;background:#fff;height:112px;padding-bottom:12px;display:flex;justify-content:center;align-items:center;gap:26px}
+#again{width:72px;height:72px;border-radius:50%;background:var(--sand)}#again svg{width:38px;height:38px;margin:auto}
+#mine{width:92px;height:92px;border-radius:50%;background:var(--deep);color:#fff;animation:ring 1.3s infinite}#mine svg{width:46px;height:46px;margin:auto}
+@keyframes ring{from{box-shadow:0 0 0 0 #c9432b88}to{box-shadow:0 0 0 18px #c9432b00}}
+@media(max-height:640px){#board{min-height:236px}#pic{font-size:96px}#tiles button{aspect-ratio:1/1;font-size:36px}#choices button{height:150px}#turn{height:98px}}
+@media(prefers-reduced-motion:reduce){.face,#wake,#mine,#pic,#choices button.glow{animation:none}}
+#tiles button,#choices button{padding:0}#choices button:nth-last-child(3),#choices button:nth-last-child(3)~button{font-size:62px}#choices button.many{font-size:26px!important;padding:0 6px}
+.stars{display:grid;grid-template-columns:repeat(2,auto);justify-content:center;gap:4px 8px}#pic .stars{grid-template-columns:repeat(3,auto)}#choices button.many{font-size:34px!important}

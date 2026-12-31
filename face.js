@@ -3,7 +3,7 @@
 const EMOTIONS = ['happy', 'laugh', 'surprised', 'thinking', 'concerned'];
 const MOUTHS = ['closed', 'small', 'open', 'wide', 'round', 'teeth'];
 const AT = { eyes: [215, 410], mouth: [235, 685] };
-const img = {}, load = n => { const i = new Image(); i.src = `robin/${n}.webp`; img[n] = i; return i; };
+const img = {}, load = n => { const i = new Image(); i.src = new URL(`robin/${n}.webp`, import.meta.url); img[n] = i; return i; };
 load('base'); for (const e of EMOTIONS) { load('eyes-' + e); load('mouth-' + e); } for (const m of MOUTHS) load('mouth-' + m);
 const ok = i => i?.complete && i.naturalWidth;
 
