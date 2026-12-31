@@ -56,6 +56,14 @@ export const Face = {
 };
 // 로빈이 하는 말에서 표정을 고른다. 추가 요청이 없어 무료 한도를 쓰지 않는다.
 export function feel(t) {
+  if (/[ぁ-ヿ]/.test(t)) {
+    if (/ははは|あはは|ふふ|面白い/.test(t)) return 'laugh';
+    if (/えっと|うーん|と言いましたか|ということですか/.test(t)) return 'thinking';
+    if (/大変|残念|心配|お大事に|大丈夫ですか|つらい|痛いですね/.test(t)) return 'concerned';
+    if (/えっ|びっくり|本当ですか|すごい/.test(t)) return 'surprised';
+    if (/いいですね|よかった|こんにちは|おはよう|こんばんは|いらっしゃい|ありがとう|素敵|はじめまして|楽しそう/.test(t)) return 'happy';
+    return null;
+  }
   if (/\b(ha ?ha|haha|hehe|so funny|hilarious)\b/i.test(t)) return 'laugh';
   if (/\b(hmm+|let me (see|think|check)|did you (say|mean))\b/i.test(t)) return 'thinking';
   if (/\b(sorry|oh no|too bad|sad|hurts?|worried|take care|feel better|don't worry)\b/i.test(t)) return 'concerned';

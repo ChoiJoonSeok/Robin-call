@@ -16,8 +16,8 @@ export class CallEngine {
   constructor(key, on) { Object.assign(this, { key, on, model: 0, handle: null, live: false, muted: false, sources: new Set(), playAt: 0, tries: 0, state: '', floor: .01, loud: 0, heardAt: 0 }); }
 
   // 사용자가 누른 순간에 불러야 소리와 마이크가 열린다.
-  async start({ system, opening, wait }) {
-    Object.assign(this, { system, opening, wait, live: true });
+  async start({ system, opening, wait, code = 'en-US' }) {
+    Object.assign(this, { system, opening, wait, code, live: true });
     this.ctx = new AudioContext(); this.ctx.resume();
     this.out = this.ctx.createGain(); this.meter = this.ctx.createAnalyser(); this.meter.fftSize = 1024; this.meter.smoothingTimeConstant = .35;
     this.out.connect(this.meter); this.meter.connect(this.ctx.destination);
@@ -40,7 +40,7 @@ export class CallEngine {
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => ws.send(JSON.stringify({ setup: {
       model: 'models/' + LIVE_MODELS[this.model],
-      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } }, languageCode: 'en-US' } },
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } }, languageCode: this.code } },
       systemInstruction: { parts: [{ text: this.system }] },
       inputAudioTranscription: {}, outputAudioTranscription: {},
       realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: this.wait } },
@@ -85,8 +85,8 @@ export class CallEngine {
     if (this.loud >= 4) this.heardAt = Date.now();
   }
   hush() { for (const s of this.sources) { s.onended = null; s.stop(); } this.sources.clear(); this.playAt = 0; }
-  send(buf) { if (this.ready && this.ws.readyState === 1) this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(this.muted ? new ArrayBuffer(buf.byteLength) : buf), mimeType: 'audio/pcm;rate=16000' } } })); }
-  say(text) { if (!this.ready || this.ws.readyState !== 1) return false; this.hush(); this.ws.send(JSON.stringify({ realtimeInput: { text } })); this.set('thinking'); return true; }
+  send(buf) { if (this.ready && this.ws?.readyState === 1) this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(this.muted ? new ArrayBuffer(buf.byteLength) : buf), mimeType: 'audio/pcm;rate=16000' } } })); }
+  say(text) { if (!this.ready || this.ws?.readyState !== 1) return false; this.hush(); this.ws.send(JSON.stringify({ realtimeInput: { text } })); this.set('thinking'); return true; }
   set(s) { if (s !== this.state) { this.state = s; this.on.state(s); } }
 
   reconnect() { const old = this.ws; this.ws = null; old?.close(); this.connect(); }
@@ -98,7 +98,7 @@ export class CallEngine {
   }
   retry() { this.tries = 0; this.model = 0; this.handle = null; this.connect(); }
   stop() {
-    this.live = false; this.hush(); const w = this.ws; this.ws = null; try { w?.close(1000); } catch {}
+    this.live = this.ready = false; this.hush(); const w = this.ws; this.ws = null; try { w?.close(1000); } catch {}
     this.mic?.getTracks().forEach(t => t.stop()); this.node?.disconnect(); this.ctx?.close().catch(() => {});
   }
 }

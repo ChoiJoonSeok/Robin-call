@@ -1,6 +1,6 @@
-import { CallEngine, checkKey, askJson } from './engine.js';
-import { Face, feel } from './face.js';
-import * as P from './prompts.js';
+import { CallEngine, checkKey, askJson } from './engine.js?v=2';
+import { Face, feel } from './face.js?v=2';
+import * as P from './prompts.js?v=2';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -10,6 +10,31 @@ const store = {
   del(k) { try { localStorage.removeItem('robin.' + k); } catch {} }
 };
 const show = id => { for (const s of ['setup', 'home', 'call', 'review']) $(s).hidden = s !== id; const f = $(id + 'Face'); if (f) Face.mount(f); scrollTo(0, 0); };
+
+/* ---------- 배울 언어와 일본어 읽기 ---------- */
+let lang = store.get('lang', 'en'); if (!P.LANGS[lang]) lang = 'en';
+const yomi = { w: null, n: 0, wait: new Map() };
+function readJa(text) {
+  const mode = $('yomi').value; if (mode === 'none') return Promise.resolve('');
+  if (!yomi.w) {
+    yomi.w = new Worker('yomi.js?v=2'); const fail = () => { yomi.wait.forEach(f => f('')); yomi.wait.clear(); yomi.w = null; };
+    yomi.w.onmessage = e => { yomi.wait.get(e.data.id)?.(e.data.error ? null : e.data.out); yomi.wait.delete(e.data.id); }; yomi.w.onerror = fail;
+  }
+  return new Promise(ok => { const id = ++yomi.n; yomi.wait.set(id, ok); yomi.w.postMessage({ id, text, mode }); });
+}
+// 일본어 문장 아래 줄에 읽는 법을 적는다. 한자가 없으면 히라가나 줄은 필요 없다.
+function under(node, text) {
+  const n = node.reading = (node.reading || 0) + 1, need = P.isJa(text) && $('yomi').value !== 'none' && !($('yomi').value === 'kana' && !/[一-龯]/.test(text));
+  if (!need) { node.textContent = ''; node.hidden = true; return; }
+  readJa(text).then(r => { if (node.reading !== n) return; node.textContent = r || ''; node.hidden = !r; });
+}
+const yomiOf = text => { const p = el('small', 'yomi'); p.hidden = true; under(p, text); return p; };
+// 일본어를 고르면 통화 전에 읽기 사전을 미리 받는다.
+function warm() {
+  const n = $('yomiNote'), on = lang === 'ja' && $('yomi').value !== 'none'; n.hidden = !on; if (!on) return;
+  n.textContent = '읽기 사전을 준비하고 있어요. 처음에는 약 17MB를 받으니 와이파이가 좋아요.';
+  readJa('').then(r => n.textContent = r === null ? '읽기 사전을 받지 못했어요. 통화는 읽기 없이 할 수 있어요.' : '읽기 준비가 됐어요. 자동으로 붙이는 읽기라 가끔 틀릴 수 있어요.');
+}
 
 /* ---------- 키 ---------- */
 let key = store.get('key', '');
@@ -35,16 +60,18 @@ const WHY = {
   net: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.'
 };
 const note = t => { $('note').textContent = t; $('note').hidden = !t; };
+// 일본어 받아쓰기에 끼는 빈칸을 없앤다.
+const tidy = t => t.replace(/([ぁ-ヿ一-龯、。？！])\s+(?=[ぁ-ヿ一-龯])/g, '$1');
 const secs = () => call ? Math.round((Date.now() - call.began) / 1000) : 0;
 function addText(who, text) {
   const t = call.turns, last = t.at(-1);
-  if (last?.who === who && !(fresh && who === 'tutor')) last.text += text; else t.push({ who, text: text.trimStart(), at: secs() });
-  if (who === 'tutor') { fresh = false; $('say').textContent = t.at(-1).text; const f = feel(text.length > 12 ? text : t.at(-1).text.slice(-40)); if (f) Face.setEmotion(f); }
+  if (last?.who === who && !(fresh && who === 'tutor')) last.text = tidy(last.text + text); else t.push({ who, text: text.trimStart(), at: secs() });
+  if (who === 'tutor') { fresh = false; $('say').textContent = t.at(-1).text; under($('sayYomi'), t.at(-1).text); const f = feel(text.length > 12 ? text : t.at(-1).text.slice(-40)); if (f) Face.setEmotion(f); }
   else { fresh = true; $('me').textContent = t.at(-1).text; $('me').hidden = false; }
 }
 /* 말이 막혔을 때의 도움과 통화 시간. 0.25초마다 본다. */
 const mmss = s => String(s / 60 | 0).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-const showHint = p => { $('hint').hidden = !p; if (p) { $('hintEn').textContent = p.en; $('hintKo').textContent = p.ko; } };
+const showHint = p => { $('hint').hidden = !p; if (p) { $('hintEn').textContent = p.en; under($('hintYomi'), p.en); $('hintKo').textContent = p.ko; } };
 const newQuiet = () => ({ since: 0, step: 0, shown: 0, heard: 0, bye: 0 });
 function watch() {
   const e = engine, q = quiet; if (!call || !e) return;
@@ -63,16 +90,16 @@ function watch() {
     return;
   }
   if (e.muted || document.hidden) { q.since = now; return; }
-  if (q.step === 0 && idle > 5000) { q.step = 1; showHint(P.hint(call.topic, call.turns, q.shown++)); }
-  else if (q.step === 1 && idle > 8000) { if (e.say(P.CHOICES)) { q.step = 2; call.helped++; fresh = true; } }
-  else if (q.step === 2 && idle > 4000) { if (e.say(P.REPEAT)) { q.step = 3; fresh = true; } }
+  if (q.step === 0 && idle > 5000) { q.step = 1; showHint(P.hint(call.topic, call.turns, q.shown++, call.lang)); }
+  else if (q.step === 1 && idle > 8000) { if (e.say(P.asks(call.lang).choices)) { q.step = 2; call.helped++; fresh = true; } }
+  else if (q.step === 2 && idle > 4000) { if (e.say(P.asks(call.lang).repeat)) { q.step = 3; fresh = true; } }
 }
 $('more').onclick = () => { if (!call) return; call.minutes = 0; quiet.bye = 0; $('more').hidden = true; note(''); };
-function begin(topic) {
+function begin(topic, l = lang) {
   if (!key) return setup();
-  call = { id: String(Date.now()), began: Date.now(), startedAt: new Date().toISOString(), seconds: 0, topic, level: $('level').value, minutes: +$('minutes').value, helped: 0, turns: [] }; fresh = true;
+  call = { id: String(Date.now()), began: Date.now(), startedAt: new Date().toISOString(), seconds: 0, topic, lang: l, level: l === lang ? $('level').value : store.get(levelKey(l), 'easy'), minutes: +$('minutes').value, helped: 0, turns: [] }; fresh = true;
   call.goals = P.goalsFor(topic, call.minutes); quiet = newQuiet(); showHint(null); $('more').hidden = true;
-  $('say').textContent = ''; $('me').hidden = true; note(''); $('retry').hidden = true; mute(false); show('call');
+  $('say').textContent = ''; under($('sayYomi'), ''); for (const i of ['say', 'me', 'hintEn']) $(i).lang = l; $('me').hidden = true; note(''); $('retry').hidden = true; mute(false); show('call');
   clearInterval(clock); clock = setInterval(watch, 250); $('clock').textContent = '00:00';
   navigator.wakeLock?.request('screen').then(l => call ? lock = l : l.release()).catch(() => {});
   const mine = engine = new CallEngine(key, {
@@ -83,7 +110,7 @@ function begin(topic) {
     lostContext() { mine.say(`[The connection was reset. Continue the same situation from here, without greeting again. Recent lines: ${JSON.stringify(call.turns.slice(-6).map(t => t.who + ': ' + t.text))}]`); },
     error(why, raw) { if (engine === mine) { note(WHY[why] + (why === 'model' && raw ? ` (${raw.slice(0, 120)})` : '')); $('retry').hidden = why === 'key' || why === 'model'; } }
   });
-  mine.start({ system: P.system(topic, call.level, call.minutes), opening: P.OPENING, wait: +$('wait').value }).catch(e => {
+  mine.start({ system: P.system(topic, call.level, call.minutes, l), opening: P.OPENING, wait: +$('wait').value, code: P.LANGS[l].code }).catch(e => {
     if (engine !== mine) return; mine.stop(); Face.setState('stuck'); $('stateText').textContent = LABEL.stuck;
     note(e?.name === 'NotAllowedError' ? '마이크 권한이 필요해요. 주소창 왼쪽 아이콘을 눌러 마이크를 허용한 뒤, 끊고 다시 시작해 주세요.' : e?.name === 'NotFoundError' ? '마이크를 찾지 못했어요.' : '소리를 열지 못했어요. 크롬 최신 버전에서 다시 시작해 주세요.');
   });
@@ -98,7 +125,7 @@ function mute(on) { if (engine) engine.muted = on; $('mic').classList.toggle('of
 const camOff = () => { cam?.getTracks().forEach(t => t.stop()); cam = null; $('self').srcObject = null; $('self').hidden = true; $('cam').setAttribute('aria-pressed', false); };
 $('cam').onclick = async () => { if (cam) return camOff(); try { const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320 } }); if (!call) return s.getTracks().forEach(t => t.stop()); cam = s; $('self').srcObject = s; $('self').hidden = false; $('cam').setAttribute('aria-pressed', true); } catch { note('카메라를 켜지 못했어요. 통화는 그대로 할 수 있어요.'); } };
 $('mic').onclick = () => engine && mute(!engine.muted);
-for (const [b, t] of [['help', P.HELP], ['mean', P.MEAN], ['slow', P.SLOW]]) $(b).onclick = () => { fresh = true; if (engine?.say(t) && b === 'help' && call) { call.helped++; quiet.step = 0; } };
+for (const b of ['help', 'mean', 'slow']) $(b).onclick = () => { fresh = true; if (engine?.say(P.asks(call.lang)[b]) && b === 'help' && call) { call.helped++; quiet.step = 0; } };
 $('retry').onclick = () => { note(''); $('retry').hidden = true; engine?.retry(); };
 $('cap').onclick = () => { const off = !$('capBox').hidden; $('capBox').hidden = off; $('cap').textContent = off ? '자막 켜기' : '자막 끄기'; $('cap').setAttribute('aria-pressed', !off); };
 $('end').onclick = hangUp;
@@ -107,19 +134,20 @@ $('end').onclick = hangUp;
 let seen = null;
 const str = v => typeof v === 'string' ? v.trim() : '';
 const list = (v, n, keys) => (Array.isArray(v) ? v : []).slice(0, n).map(o => Object.fromEntries(keys.map(k => [k, str(o?.[k])]))).filter(o => o[keys[0]] && o[keys[1]]);
-const read = t => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; u.rate = .85; speechSynthesis.speak(u); };
+const read = t => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = P.isJa(t) ? 'ja-JP' : 'en-US'; u.rate = .85; speechSynthesis.speak(u); };
 // 앱이 직접 센 사실만 적는다.
 function facts(c) {
-  const n = c.turns.filter(t => t.who === 'me' && /[a-z]{2}/i.test(t.text)).length, s = c.seconds;
-  return el('p', 'facts', `통화 ${s >= 60 ? (s / 60 | 0) + '분 ' : ''}${s % 60}초, 영어로 ${n}번 말했어요.`);
+  const n = c.turns.filter(t => t.who === 'me' && (c.lang === 'ja' ? P.isJa(t.text) : /[a-z]{2}/i.test(t.text))).length, s = c.seconds;
+  return el('p', 'facts', `통화 ${s >= 60 ? (s / 60 | 0) + '분 ' : ''}${s % 60}초, ${P.LANGS[c.lang || 'en'].name}로 ${n}번 말했어요.`);
 }
 async function review(c) {
   seen = c; show('review'); $('rTitle').textContent = c.topic; $('rSum').textContent = c.feedback?.summary || '방금 나눈 대화를 정리하고 있어요.';
   $('turns').replaceChildren(...c.turns.map(t => el('p', t.who, (t.who === 'me' ? '나: ' : '로빈: ') + t.text)));
-  $('fbBody').replaceChildren(facts(c)); $('next').textContent = '한 번 더 통화하기'; $('next').onclick = () => begin(c.topic);
+  if (c.lang === 'ja') [...$('turns').children].forEach((p, i) => p.append(yomiOf(c.turns[i].text)));
+  $('fbBody').replaceChildren(facts(c)); $('next').textContent = '한 번 더 통화하기'; $('next').onclick = () => begin(c.topic, c.lang || 'en');
   if (!c.feedback) try {
     const r = await askJson(key, P.review(c));
-    c.feedback = { summary: str(r.summary) || '수고했어요.', good: list(r.good, 3, ['said', 'why']).filter(x => P.reallySaid(x.said, c.turns)), goalsDone: (Array.isArray(r.goalsDone) ? r.goalsDone : []).filter(n => Number.isInteger(n) && c.goals?.[n]), corrections: list(r.corrections, 3, ['said', 'better', 'why']).filter(x => P.reallySaid(x.said, c.turns)), expressions: list(r.expressions, 5, ['en', 'ko']), nextTopic: P.find(str(r.nextTopic)) ? str(r.nextTopic) : '' }; save(c);
+    c.feedback = { summary: str(r.summary) || '수고했어요.', good: list(r.good, 3, ['said', 'why']).filter(x => P.reallySaid(x.said, c.turns)), goalsDone: (Array.isArray(r.goalsDone) ? r.goalsDone : []).filter(n => Number.isInteger(n) && c.goals?.[n]), corrections: list(r.corrections, 3, ['said', 'better', 'why']).filter(x => P.reallySaid(x.said, c.turns)), expressions: list((Array.isArray(r.expressions) ? r.expressions : []).map(x => ({ en: x?.phrase ?? x?.en, ko: x?.ko })), 5, ['en', 'ko']), nextTopic: P.find(str(r.nextTopic)) ? str(r.nextTopic) : '' }; save(c);
   } catch (e) {
     if (seen !== c) return; $('rSum').textContent = e.message === 'limit' ? '오늘의 무료 교정 한도에 닿았어요. 대화는 저장했으니 내일 지난 통화에서 열어 보세요.' : '정리를 가져오지 못했어요. 대화는 저장되어 있어요.';
     const b = el('button', 'primary', '다시 정리하기'); b.style.marginTop = '20px'; b.onclick = () => review(c); $('fbBody').append(b); return;
@@ -127,16 +155,26 @@ async function review(c) {
   if (seen !== c) return;
   const f = c.feedback, box = $('fbBody'); $('rSum').textContent = f.summary; box.replaceChildren(facts(c));
   if (c.goals?.length && f.goalsDone) { const u = el('ul', 'goals'); c.goals.forEach((g, i) => { const ok = f.goalsDone.includes(i), li = el('li', ok ? 'done' : '', g); li.append(el('span', '', ok ? '해냈어요' : '다음에 해 봐요')); u.append(li); }); box.append(el('h2', '', '오늘의 목표'), u); }
-  if (f.good?.length) { box.append(el('h2', '', '오늘 해낸 말')); for (const x of f.good) { const d = el('div', 'fix'); d.append(el('p', 'better', x.said), el('p', '', x.why)); box.append(d); } }
+  if (f.good?.length) { box.append(el('h2', '', '오늘 해낸 말')); for (const x of f.good) { const d = el('div', 'fix'); d.append(el('p', 'better', x.said), yomiOf(x.said), el('p', '', x.why)); box.append(d); } }
   box.append(el('h2', '', '다음에는 이렇게 말해 보세요'));
   if (!f.corrections.length) box.append(el('p', '', '꼭 고칠 문장은 없었어요.'));
-  for (const x of f.corrections) { const d = el('div', 'fix'); d.append(el('p', 'said', x.said), el('p', 'better', x.better), el('p', '', x.why)); const b = el('button', 'link', '들어 보기'); b.onclick = () => read(x.better); d.append(b); box.append(d); }
-  if (f.expressions.length) { const u = el('div', 'exp'); for (const x of f.expressions) { const b = el('button'); b.append(el('b', '', x.en), el('span', '', x.ko)); b.onclick = () => read(x.en); u.append(b); } box.append(el('h2', '', '새 표현, 눌러서 들어 보세요'), u); }
-  if (f.nextTopic) { $('next').textContent = '다음 통화: ' + f.nextTopic; $('next').onclick = () => begin(f.nextTopic); }
+  for (const x of f.corrections) { const d = el('div', 'fix'); d.append(el('p', 'said', x.said), el('p', 'better', x.better), yomiOf(x.better), el('p', '', x.why)); const b = el('button', 'link', '들어 보기'); b.onclick = () => read(x.better); d.append(b); box.append(d); }
+  if (f.expressions.length) { const u = el('div', 'exp'); for (const x of f.expressions) { const b = el('button'); b.append(el('b', '', x.en), el('span', '', x.ko), yomiOf(x.en)); b.onclick = () => read(x.en); u.append(b); } box.append(el('h2', '', '새 표현, 눌러서 들어 보세요'), u); }
+  if (f.nextTopic) { $('next').textContent = '다음 통화: ' + f.nextTopic; $('next').onclick = () => begin(f.nextTopic, c.lang || 'en'); }
 }
 $('toHome').onclick = () => home();
 
 /* ---------- 첫 화면 ---------- */
+const levelKey = l => l === 'en' ? 'level' : 'level.' + l;
+const LEVELS = { en: ['아주 쉽게', '보통', '어렵게'], ja: ['처음 배워요', '조금 알아요', '일상 대화가 돼요'] };
+function drawLang() {
+  for (const b of $('langs').children) b.setAttribute('aria-pressed', b.dataset.l === lang);
+  $('hTitle').textContent = `로빈과 ${P.LANGS[lang].name}로 통화하기`; $('levelName').textContent = lang === 'ja' ? '일본어 수준' : '난이도';
+  [...$('level').options].forEach((o, i) => o.textContent = LEVELS[lang][i]); $('level').value = store.get(levelKey(lang), 'easy'); if (!$('level').value) $('level').selectedIndex = 0;
+  $('yomiBox').hidden = lang !== 'ja'; $('levelBox').className = lang === 'ja' ? '' : 'wide'; warm();
+}
+for (const b of $('langs').children) b.onclick = () => { lang = b.dataset.l; store.set('lang', lang); drawLang(); };
+$('level').onchange = () => store.set(levelKey(lang), $('level').value);
 let topic = store.get('topic', ''); if (topic !== P.FREE && !P.find(topic)) topic = P.TOPICS[0][1][0];
 function drawTopics() {
   const typed = $('custom').value.trim();
@@ -146,10 +184,10 @@ function drawTopics() {
 function home() {
   if (!key) return setup();
   seen = null; show('home'); Face.setState('idle'); drawTopics(); const rs = store.get('records', []); $('logBox').hidden = !rs.length;
-  $('log').replaceChildren(...rs.slice(0, 10).map(r => { const li = el('li'), b = el('button'), d = new Date(r.startedAt); b.append(el('span', '', r.topic), el('span', '', `${d.getMonth() + 1}월 ${d.getDate()}일, ${Math.max(1, Math.round(r.seconds / 60))}분`)); b.onclick = () => review(r); li.append(b); return li; }));
+  $('log').replaceChildren(...rs.slice(0, 10).map(r => { const li = el('li'), b = el('button'), d = new Date(r.startedAt); b.append(el('span', '', (r.lang === 'ja' ? '일본어: ' : '') + r.topic), el('span', '', `${d.getMonth() + 1}월 ${d.getDate()}일, ${Math.max(1, Math.round(r.seconds / 60))}분`)); b.onclick = () => review(r); li.append(b); return li; }));
 }
-for (const i of ['level', 'wait', 'minutes']) { $(i).value = store.get(i, $(i).value); if (!$(i).value) $(i).selectedIndex = 0; $(i).onchange = () => store.set(i, $(i).value); }
-$('custom').oninput = drawTopics; $('minutes').addEventListener('change', drawTopics);
+for (const i of ['yomi', 'wait', 'minutes']) { $(i).value = store.get(i, $(i).value); if (!$(i).value) $(i).selectedIndex = 0; $(i).onchange = () => store.set(i, $(i).value); }
+$('custom').oninput = drawTopics; $('minutes').addEventListener('change', drawTopics); $('yomi').addEventListener('change', warm); drawLang();
 $('start').onclick = () => begin($('custom').value.trim() || topic);
 addEventListener('pagehide', () => call && save(call));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && call) { engine?.ctx?.resume(); navigator.wakeLock?.request('screen').then(l => lock = l).catch(() => {}); } });

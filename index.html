@@ -6,10 +6,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="theme-color" content="#f0674c">
-<title>로빈과 영어 통화</title>
+<title>로빈과 통화</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&amp;family=IBM+Plex+Sans+JP:wght@400;500;700&amp;display=swap">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main id="setup" class="screen" hidden>
@@ -26,16 +26,21 @@
 <main id="home" class="screen">
   <div class="scene" id="homeFace"></div>
   <div class="sheet"><div class="wrap">
-    <h1>로빈과 영어로 통화하기</h1>
+    <h1 id="hTitle">로빈과 영어로 통화하기</h1>
     <p>로빈은 AI 튜터예요. 틀려도, 천천히 말해도, 한국어로 물어도 괜찮아요.</p>
+    <div id="langs" role="group" aria-label="배울 언어"><button data-l="en" aria-pressed="true">영어</button><button data-l="ja" aria-pressed="false">일본어</button></div>
+    <div class="set" id="langSet">
+      <label id="levelBox"><span id="levelName">난이도</span><select id="level"><option value="easy">아주 쉽게</option><option value="normal">보통</option><option value="hard">어렵게</option></select></label>
+      <label id="yomiBox" hidden>일본어 읽기<select id="yomi"><option value="hangul">한글 발음</option><option value="kana">히라가나</option><option value="none">안 보기</option></select></label>
+    </div>
+    <p class="small" id="yomiNote" role="status" hidden></p>
     <h2>어떤 상황을 연습할까요?</h2>
     <input type="text" id="custom" maxlength="120" placeholder="직접 적기: 카페에서 환불하기" aria-label="연습할 상황 직접 적기">
     <div id="topics"></div>
     <h2>통화 설정</h2>
     <div class="set">
       <label class="wide">통화 시간<select id="minutes"><option value="3">3분, 목표 2개</option><option value="1">1분, 목표 1개</option><option value="5">5분, 목표 3개</option><option value="0">자유 통화, 시간 제한 없음</option></select></label>
-      <label>난이도<select id="level"><option value="easy">아주 쉽게</option><option value="normal">보통</option><option value="hard">어렵게</option></select></label>
-      <label>내 말이 멈추면<select id="wait"><option value="2000">2초 기다리기</option><option value="3000">3초 기다리기</option><option value="1000">1초 기다리기</option></select></label>
+      <label class="wide">내 말이 멈추면<select id="wait"><option value="2000">2초 기다리기</option><option value="3000">3초 기다리기</option><option value="1000">1초 기다리기</option></select></label>
     </div>
     <p class="small">이어폰을 쓰면 더 또렷하게 들려요. <button class="link" id="openSetup">키 설정</button></p>
     <section id="logBox" hidden><h2>지난 통화</h2><ul class="log" id="log"></ul></section>
@@ -48,8 +53,8 @@
   <video id="self" autoplay muted playsinline hidden aria-label="내 화면"></video>
   <div class="stage" id="callFace"></div>
   <div class="panel"><div class="wrap">
-    <div id="capBox"><p id="say" lang="en"></p><p id="me" lang="en" hidden></p></div>
-    <div id="hint" hidden><small>이런 말도 할 수 있어요</small><b id="hintEn" lang="en"></b><span id="hintKo"></span></div>
+    <div id="capBox"><p id="say" lang="en"></p><p id="sayYomi" class="yomi" hidden></p><p id="me" lang="en" hidden></p></div>
+    <div id="hint" hidden><small>이런 말도 할 수 있어요</small><b id="hintEn" lang="en"></b><small id="hintYomi" class="yomi" hidden></small><span id="hintKo"></span></div>
     <p id="note" role="alert" hidden></p>
     <button id="more" class="second" hidden>더 통화하기</button>
     <button id="retry" class="primary" hidden>다시 연결</button>
@@ -70,6 +75,6 @@
     <div class="acts"><button class="primary" id="next"></button><button class="second" id="toHome">처음으로</button></div>
   </div>
 </main>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>
