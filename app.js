@@ -1,0 +1,156 @@
+import { CallEngine, checkKey, askJson } from './engine.js';
+import { Face, feel } from './face.js';
+import * as P from './prompts.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('robin.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('robin.' + k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem('robin.' + k); } catch {} }
+};
+const show = id => { for (const s of ['setup', 'home', 'call', 'review']) $(s).hidden = s !== id; const f = $(id + 'Face'); if (f) Face.mount(f); scrollTo(0, 0); };
+
+/* ---------- 키 ---------- */
+let key = store.get('key', '');
+function setup() { show('setup'); $('key').value = ''; $('keyNote').textContent = ''; $('keyBack').hidden = $('keyDel').hidden = !key; }
+$('keyForm').onsubmit = async e => {
+  e.preventDefault(); const k = $('key').value.trim(); if (!k) return; $('keyNote').textContent = '확인하고 있어요.';
+  let r; try { r = await checkKey(k); } catch { r = 'net'; }
+  if (r === 'key') { $('keyNote').textContent = '키가 맞지 않아요. 앞뒤가 빠지지 않게 다시 복사해 주세요.'; return; }
+  if (r === 'net') { $('keyNote').textContent = '인터넷 연결을 확인하고 다시 눌러 주세요.'; return; }
+  key = k; $('key').value = ''; if (!store.set('key', k)) console.warn('storage blocked'); home();
+};
+$('keyBack').onclick = () => home();
+$('keyDel').onclick = () => { store.del('key'); key = ''; setup(); };
+$('openSetup').onclick = setup;
+
+/* ---------- 통화 ---------- */
+let call = null, engine = null, quiet = null, clock = 0, cam = null, lock = null, fresh = true;
+const LABEL = { connecting: '연결 중', listening: '듣고 있어요', thinking: '생각하는 중', speaking: '말하는 중', stuck: '멈춤' };
+const WHY = {
+  key: '키를 쓸 수 없어요. 끊고 키 설정을 확인해 주세요.',
+  limit: '오늘 또는 지금의 무료 한도에 닿았어요. 요금은 나오지 않아요. 1분 뒤에 다시 연결해 보고, 그래도 안 되면 내일 이어서 해요.',
+  model: '이 키로는 실시간 음성을 쓸 수 없어요. 이 화면을 캡처해서 알려 주세요.',
+  net: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.'
+};
+const note = t => { $('note').textContent = t; $('note').hidden = !t; };
+const secs = () => call ? Math.round((Date.now() - call.began) / 1000) : 0;
+function addText(who, text) {
+  const t = call.turns, last = t.at(-1);
+  if (last?.who === who && !(fresh && who === 'tutor')) last.text += text; else t.push({ who, text: text.trimStart(), at: secs() });
+  if (who === 'tutor') { fresh = false; $('say').textContent = t.at(-1).text; const f = feel(text.length > 12 ? text : t.at(-1).text.slice(-40)); if (f) Face.setEmotion(f); }
+  else { fresh = true; $('me').textContent = t.at(-1).text; $('me').hidden = false; }
+}
+/* 말이 막혔을 때의 도움과 통화 시간. 0.25초마다 본다. */
+const mmss = s => String(s / 60 | 0).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+const showHint = p => { $('hint').hidden = !p; if (p) { $('hintEn').textContent = p.en; $('hintKo').textContent = p.ko; } };
+const newQuiet = () => ({ since: 0, step: 0, shown: 0, heard: 0, bye: 0 });
+function watch() {
+  const e = engine, q = quiet; if (!call || !e) return;
+  const now = Date.now(), s = secs(), limit = call.minutes * 60;
+  $('clock').textContent = mmss(s) + (limit ? ' / ' + mmss(limit) : ''); if (s !== q.saved && s % 10 === 0) { q.saved = s; save(call); }
+  if (e.heardAt > q.heard) { q.heard = e.heardAt; if (e.state === 'listening') q.step = 0; }
+  if (e.state !== 'listening') { q.since = 0; return; }
+  q.since ||= now;
+  if (now - q.since > 1500) Face.setEmotion('neutral');
+  // 방금 말했다면 로빈의 대답을 기다릴 시간을 더 준다.
+  const idle = now - Math.max(q.since, q.heard ? q.heard + 5000 : 0);
+  if (q.bye) { if (now - q.since > 1200) hangUp(); return; }
+  if (limit && s >= limit) {
+    $('more').hidden = false; note('정한 시간이 됐어요. 로빈이 인사하고 끊을게요.');
+    if (now - q.since > 2500 && (now - q.heard > 4000 || s >= limit + 25) && e.say(P.BYE)) { fresh = true; q.bye = now; showHint(null); }
+    return;
+  }
+  if (e.muted || document.hidden) { q.since = now; return; }
+  if (q.step === 0 && idle > 5000) { q.step = 1; showHint(P.hint(call.topic, call.turns, q.shown++)); }
+  else if (q.step === 1 && idle > 8000) { if (e.say(P.CHOICES)) { q.step = 2; call.helped++; fresh = true; } }
+  else if (q.step === 2 && idle > 4000) { if (e.say(P.REPEAT)) { q.step = 3; fresh = true; } }
+}
+$('more').onclick = () => { if (!call) return; call.minutes = 0; quiet.bye = 0; $('more').hidden = true; note(''); };
+function begin(topic) {
+  if (!key) return setup();
+  call = { id: String(Date.now()), began: Date.now(), startedAt: new Date().toISOString(), seconds: 0, topic, level: $('level').value, minutes: +$('minutes').value, helped: 0, turns: [] }; fresh = true;
+  call.goals = P.goalsFor(topic, call.minutes); quiet = newQuiet(); showHint(null); $('more').hidden = true;
+  $('say').textContent = ''; $('me').hidden = true; note(''); $('retry').hidden = true; mute(false); show('call');
+  clearInterval(clock); clock = setInterval(watch, 250); $('clock').textContent = '00:00';
+  navigator.wakeLock?.request('screen').then(l => call ? lock = l : l.release()).catch(() => {});
+  const mine = engine = new CallEngine(key, {
+    state(s) { if (engine !== mine) return; Face.setState(s); $('stateText').textContent = mine.muted && s === 'listening' ? '마이크 꺼짐' : LABEL[s]; $('mic').classList.toggle('on', s === 'listening' && !mine.muted); for (const b of ['help', 'mean', 'slow']) $(b).disabled = s === 'connecting' || s === 'stuck'; if (s === 'speaking' && quiet.step === 0) showHint(null); if (s === 'listening') { $('retry').hidden = true; if (!quiet.bye && $('more').hidden) note(''); } },
+    text: (who, t) => engine === mine && addText(who, t),
+    turn() { fresh = true; save(call); },
+    interrupt() { fresh = true; },
+    lostContext() { mine.say(`[The connection was reset. Continue the same situation from here, without greeting again. Recent lines: ${JSON.stringify(call.turns.slice(-6).map(t => t.who + ': ' + t.text))}]`); },
+    error(why, raw) { if (engine === mine) { note(WHY[why] + (why === 'model' && raw ? ` (${raw.slice(0, 120)})` : '')); $('retry').hidden = why === 'key' || why === 'model'; } }
+  });
+  mine.start({ system: P.system(topic, call.level, call.minutes), opening: P.OPENING, wait: +$('wait').value }).catch(e => {
+    if (engine !== mine) return; mine.stop(); Face.setState('stuck'); $('stateText').textContent = LABEL.stuck;
+    note(e?.name === 'NotAllowedError' ? '마이크 권한이 필요해요. 주소창 왼쪽 아이콘을 눌러 마이크를 허용한 뒤, 끊고 다시 시작해 주세요.' : e?.name === 'NotFoundError' ? '마이크를 찾지 못했어요.' : '소리를 열지 못했어요. 크롬 최신 버전에서 다시 시작해 주세요.');
+  });
+  Face.listenTo(mine.meter);
+}
+function save(c) { if (!c?.turns.some(t => t.who === 'me')) return; c.seconds = c === call ? secs() : c.seconds; store.set('records', [c, ...store.get('records', []).filter(r => r.id !== c.id)].slice(0, 40)); }
+function hangUp() {
+  const c = call; save(c); clearInterval(clock); engine?.stop(); engine = null; Face.listenTo(null); Face.setState('idle'); Face.setEmotion('neutral'); camOff(); lock?.release().catch(() => {}); lock = null; call = null;
+  c?.turns.some(t => t.who === 'me') ? review(c) : home();
+}
+function mute(on) { if (engine) engine.muted = on; $('mic').classList.toggle('off', on); $('mic').classList.toggle('on', !on && engine?.state === 'listening'); $('slash').setAttribute('visibility', on ? 'visible' : 'hidden'); $('mic').setAttribute('aria-label', on ? '마이크 켜기' : '마이크 끄기'); if (engine?.state === 'listening') $('stateText').textContent = on ? '마이크 꺼짐' : LABEL.listening; }
+const camOff = () => { cam?.getTracks().forEach(t => t.stop()); cam = null; $('self').srcObject = null; $('self').hidden = true; $('cam').setAttribute('aria-pressed', false); };
+$('cam').onclick = async () => { if (cam) return camOff(); try { const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320 } }); if (!call) return s.getTracks().forEach(t => t.stop()); cam = s; $('self').srcObject = s; $('self').hidden = false; $('cam').setAttribute('aria-pressed', true); } catch { note('카메라를 켜지 못했어요. 통화는 그대로 할 수 있어요.'); } };
+$('mic').onclick = () => engine && mute(!engine.muted);
+for (const [b, t] of [['help', P.HELP], ['mean', P.MEAN], ['slow', P.SLOW]]) $(b).onclick = () => { fresh = true; if (engine?.say(t) && b === 'help' && call) { call.helped++; quiet.step = 0; } };
+$('retry').onclick = () => { note(''); $('retry').hidden = true; engine?.retry(); };
+$('cap').onclick = () => { const off = !$('capBox').hidden; $('capBox').hidden = off; $('cap').textContent = off ? '자막 켜기' : '자막 끄기'; $('cap').setAttribute('aria-pressed', !off); };
+$('end').onclick = hangUp;
+
+/* ---------- 교정 ---------- */
+let seen = null;
+const str = v => typeof v === 'string' ? v.trim() : '';
+const list = (v, n, keys) => (Array.isArray(v) ? v : []).slice(0, n).map(o => Object.fromEntries(keys.map(k => [k, str(o?.[k])]))).filter(o => o[keys[0]] && o[keys[1]]);
+const read = t => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; u.rate = .85; speechSynthesis.speak(u); };
+// 앱이 직접 센 사실만 적는다.
+function facts(c) {
+  const n = c.turns.filter(t => t.who === 'me' && /[a-z]{2}/i.test(t.text)).length, s = c.seconds;
+  return el('p', 'facts', `통화 ${s >= 60 ? (s / 60 | 0) + '분 ' : ''}${s % 60}초, 영어로 ${n}번 말했어요.`);
+}
+async function review(c) {
+  seen = c; show('review'); $('rTitle').textContent = c.topic; $('rSum').textContent = c.feedback?.summary || '방금 나눈 대화를 정리하고 있어요.';
+  $('turns').replaceChildren(...c.turns.map(t => el('p', t.who, (t.who === 'me' ? '나: ' : '로빈: ') + t.text)));
+  $('fbBody').replaceChildren(facts(c)); $('next').textContent = '한 번 더 통화하기'; $('next').onclick = () => begin(c.topic);
+  if (!c.feedback) try {
+    const r = await askJson(key, P.review(c));
+    c.feedback = { summary: str(r.summary) || '수고했어요.', good: list(r.good, 3, ['said', 'why']).filter(x => P.reallySaid(x.said, c.turns)), goalsDone: (Array.isArray(r.goalsDone) ? r.goalsDone : []).filter(n => Number.isInteger(n) && c.goals?.[n]), corrections: list(r.corrections, 3, ['said', 'better', 'why']).filter(x => P.reallySaid(x.said, c.turns)), expressions: list(r.expressions, 5, ['en', 'ko']), nextTopic: P.find(str(r.nextTopic)) ? str(r.nextTopic) : '' }; save(c);
+  } catch (e) {
+    if (seen !== c) return; $('rSum').textContent = e.message === 'limit' ? '오늘의 무료 교정 한도에 닿았어요. 대화는 저장했으니 내일 지난 통화에서 열어 보세요.' : '정리를 가져오지 못했어요. 대화는 저장되어 있어요.';
+    const b = el('button', 'primary', '다시 정리하기'); b.style.marginTop = '20px'; b.onclick = () => review(c); $('fbBody').append(b); return;
+  }
+  if (seen !== c) return;
+  const f = c.feedback, box = $('fbBody'); $('rSum').textContent = f.summary; box.replaceChildren(facts(c));
+  if (c.goals?.length && f.goalsDone) { const u = el('ul', 'goals'); c.goals.forEach((g, i) => { const ok = f.goalsDone.includes(i), li = el('li', ok ? 'done' : '', g); li.append(el('span', '', ok ? '해냈어요' : '다음에 해 봐요')); u.append(li); }); box.append(el('h2', '', '오늘의 목표'), u); }
+  if (f.good?.length) { box.append(el('h2', '', '오늘 해낸 말')); for (const x of f.good) { const d = el('div', 'fix'); d.append(el('p', 'better', x.said), el('p', '', x.why)); box.append(d); } }
+  box.append(el('h2', '', '다음에는 이렇게 말해 보세요'));
+  if (!f.corrections.length) box.append(el('p', '', '꼭 고칠 문장은 없었어요.'));
+  for (const x of f.corrections) { const d = el('div', 'fix'); d.append(el('p', 'said', x.said), el('p', 'better', x.better), el('p', '', x.why)); const b = el('button', 'link', '들어 보기'); b.onclick = () => read(x.better); d.append(b); box.append(d); }
+  if (f.expressions.length) { const u = el('div', 'exp'); for (const x of f.expressions) { const b = el('button'); b.append(el('b', '', x.en), el('span', '', x.ko)); b.onclick = () => read(x.en); u.append(b); } box.append(el('h2', '', '새 표현, 눌러서 들어 보세요'), u); }
+  if (f.nextTopic) { $('next').textContent = '다음 통화: ' + f.nextTopic; $('next').onclick = () => begin(f.nextTopic); }
+}
+$('toHome').onclick = () => home();
+
+/* ---------- 첫 화면 ---------- */
+let topic = store.get('topic', ''); if (topic !== P.FREE && !P.find(topic)) topic = P.TOPICS[0][1][0];
+function drawTopics() {
+  const typed = $('custom').value.trim();
+  $('topics').replaceChildren(...[['', [P.FREE]], ...P.TOPICS].map(([g, items]) => { const d = el('div', 'group'), c = el('div', 'chips'); if (g) d.append(el('p', '', g));
+    c.append(...items.map(t => { const b = el('button', '', t); b.setAttribute('aria-pressed', !typed && t === topic); b.onclick = () => { topic = t; $('custom').value = ''; store.set('topic', t); drawTopics(); }; return b; })); d.append(c); if (!typed && items.includes(topic)) { const gs = P.goalsFor(topic, +$('minutes').value); if (gs.length) d.append(el('p', 'aim', '목표: ' + gs.join(', '))); } return d; }));
+}
+function home() {
+  if (!key) return setup();
+  seen = null; show('home'); Face.setState('idle'); drawTopics(); const rs = store.get('records', []); $('logBox').hidden = !rs.length;
+  $('log').replaceChildren(...rs.slice(0, 10).map(r => { const li = el('li'), b = el('button'), d = new Date(r.startedAt); b.append(el('span', '', r.topic), el('span', '', `${d.getMonth() + 1}월 ${d.getDate()}일, ${Math.max(1, Math.round(r.seconds / 60))}분`)); b.onclick = () => review(r); li.append(b); return li; }));
+}
+for (const i of ['level', 'wait', 'minutes']) { $(i).value = store.get(i, $(i).value); if (!$(i).value) $(i).selectedIndex = 0; $(i).onchange = () => store.set(i, $(i).value); }
+$('custom').oninput = drawTopics; $('minutes').addEventListener('change', drawTopics);
+$('start').onclick = () => begin($('custom').value.trim() || topic);
+addEventListener('pagehide', () => call && save(call));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && call) { engine?.ctx?.resume(); navigator.wakeLock?.request('screen').then(l => lock = l).catch(() => {}); } });
+Face.mount($('homeFace')); home();
