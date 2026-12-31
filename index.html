@@ -9,7 +9,7 @@
 <title>로빈과 통화</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&amp;family=IBM+Plex+Sans+JP:wght@400;500;700&amp;display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <main id="setup" class="screen" hidden>
@@ -45,7 +45,26 @@
     <p class="small">이어폰을 쓰면 더 또렷하게 들려요. <button class="link" id="openSetup">키 설정</button></p>
     <section id="logBox" hidden><h2>지난 통화</h2><ul class="log" id="log"></ul></section>
   </div></div>
-  <div class="go"><div class="wrap"><button class="primary" id="start">통화 시작</button></div></div>
+  <div class="go"><div class="wrap two"><button class="second" id="drill">먼저 연습하기</button><button class="primary" id="start">통화 시작</button></div></div>
+</main>
+<main id="practice" class="screen" hidden>
+  <div class="band"><div class="wrap"><button class="link" id="pBack">뒤로</button><h1 id="pTitle"></h1></div></div>
+  <div class="wrap" id="pWrap">
+    <p id="pWait" role="status"></p>
+    <div id="pBody">
+      <p id="pStep" role="status"></p><progress id="pBar" max="1" value="0" aria-label="연습 진행"></progress>
+      <div id="pCard"><p id="pKo"></p><div id="pAnswer"><p id="pText"></p><p id="pYomi" class="yomi" hidden></p></div><button id="pShow" class="link">문장 보기</button></div>
+      <div id="pTools">
+        <div class="two"><button class="second" id="pHear">듣기</button><button class="second" id="pSlow">천천히 듣기</button></div>
+        <div id="pMicBox"><button id="pMic" aria-labelledby="pMicText"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button><p id="pMicText">눌러서 말하기</p></div>
+        <p id="pAloud" hidden>소리 내어 두세 번 말해 보세요.</p>
+      </div>
+      <p id="pTell" role="status"></p>
+      <div id="pDone" hidden><h2>연습한 문장을 통화에서 써 봐요</h2><p>로빈이 이 문장을 쓸 수 있게 질문해 줄 거예요. 기억나지 않으면 잠깐 기다려도 돼요. 화면에 힌트가 나와요.</p></div>
+      <div class="acts"><button class="primary" id="pNext">다음</button><button class="second" id="pGo"></button></div>
+      <p class="small">말하기 확인은 폰 브라우저의 받아쓰기를 써요. 목소리는 브라우저를 만든 회사의 서버로 갈 수 있어요. Gemini 무료 한도는 쓰지 않아요.</p>
+    </div>
+  </div>
 </main>
 <main id="call" class="screen" hidden>
   <div class="top"><div><b>로빈</b><small><span id="clock">00:00</span> · <span id="stateText" role="status">연결 중</span></small></div>
@@ -72,9 +91,9 @@
   <div class="wrap" id="fb">
     <div id="fbBody"></div>
     <details><summary>대화 전체 보기</summary><div class="turns" id="turns"></div></details>
-    <div class="acts"><button class="primary" id="next"></button><button class="second" id="toHome">처음으로</button></div>
+    <div class="acts"><button class="primary" id="next"></button><button class="second" id="drillNext">연습하고 통화하기</button><button class="second" id="toHome">처음으로</button></div>
   </div>
 </main>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

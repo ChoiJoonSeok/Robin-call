@@ -4,5 +4,6 @@
 - `engine.js` 실시간 음성 연결, `face.js` 입 모양과 표정, `prompts.js` 튜터 지시문, `scenarios.js` 상황 20개, `app.js` 화면
 - HTTPS 주소에 이 폴더를 그대로 올리면 된다. 빌드 없음.
 - `scenarios-ja.js` 일본어 첫마디와 표현, `yomi.js` 일본어 읽기(한글 발음, 히라가나).
+- `practice.js` 통화 전 연습, `drills.js` 연습 문장.
 - `lib/`는 kuromoji.js 0.1.2(Apache 2.0)와 IPADIC 사전. 사용 조건은 `lib/NOTICE.md`.
 - 파일을 고치면 `index.html`, `app.js`, `prompts.js`의 `?v=` 숫자를 올려야 폰이 새 파일을 함께 받는다.
